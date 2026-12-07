@@ -56,9 +56,9 @@
       },
       "xunit.runner.visualstudio": {
         "type": "Direct",
-        "requested": "[4.0.1, )",
-        "resolved": "4.0.1",
-        "contentHash": "8CoAaZkniVekR1ycJyxn+hOz+6ZQCDPcoIsIs6ujd4WyFcBMlxGNU15Qb8Uxd4iO4UmOuETb0M6vzBbwX/mfLA=="
+        "requested": "[4.0.2, )",
+        "resolved": "4.0.2",
+        "contentHash": "zRaPcOvd5MTEJlYqRVf4J3zgr2yNL/QDUV13hNJAumjHOwEXvAnSBqSoWTkILdFXbWyQ+VJki7eTWoLJwv5AhQ=="
       },
       "dbup-core": {
         "type": "Transitive",
@@ -312,7 +312,7 @@
           "Lottery.Infrastructure": "[1.0.0, )",
           "Microsoft.AspNetCore.OpenApi": "[10.0.15, )",
           "Microsoft.OpenApi": "[2.13.1, )",
-          "Scalar.AspNetCore": "[3.3.0, )"
+          "Scalar.AspNetCore": "[3.4.3, )"
         }
       },
       "lottery.application": {
@@ -417,9 +417,9 @@
       },
       "Scalar.AspNetCore": {
         "type": "CentralTransitive",
-        "requested": "[3.3.0, )",
-        "resolved": "3.3.0",
-        "contentHash": "QlSfwIKJLpjIT8NO1gkKjlrqnt087UDIFZu267a9WEA/4nIH6fVYFn7Rr60mytmvce7pQpxAt0Tgp7t1MRaCHQ=="
+        "requested": "[3.4.3, )",
+        "resolved": "3.4.3",
+        "contentHash": "W5RMEh/lRMaxhR3TYccxcH0yLNnKwQGF9q8ijB2DDVH/iv5vfjPSo777RUyhnHgCks6SE/li/iXX5ubezlqJ9Q=="
       },
       "SQLitePCLRaw.bundle_e_sqlite3": {
         "type": "CentralTransitive",
