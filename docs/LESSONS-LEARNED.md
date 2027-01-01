@@ -866,6 +866,11 @@ genuine client address as that rightmost entry. Behind the platform the
 invariant holds; hit directly (TestServer, or Kestrel exposed without a front
 end), the rightmost entry is attacker-controlled.
 
+**Later correction:** it rests on a third thing, a single pass. The host switch
+`ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` adds the framework's own pass, and
+with the app's as well, two entries were consumed and the second was the
+caller's. See F9 in the [security posture](SECURITY-POSTURE.md).
+
 **Fix:** no production change - the deployed topology always has the front
 end in the path. The tests now pin the real mechanism from both directions:
 varying attacker-*prepended* entries with a fixed rightmost entry must all
@@ -977,3 +982,29 @@ a template keeping a binding.
 one releases its answers **newest-first**, because releasing them in order lets
 last-write-wins be correct by accident - the test would have passed against the
 unfixed store and proved nothing. All three fail without the epoch.
+
+## 36. A host setting doubled the middleware and reopened the rate limit
+
+**Symptom:** with `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, six requests that
+differed only in a made-up `X-Forwarded-For` entry all returned 200 under a
+permit of two. The spoofing tests from lesson 32 were green throughout.
+
+**Cause:** the framework and the app each ran the forwarded-headers middleware.
+The code was correct on its own; a setting outside the repository changed what
+it did. The tests only ever booted the host with that setting absent.
+
+**Fix:** the app adds its pass only when the host has not. Details and evidence:
+[R1 in the security posture](SECURITY-POSTURE.md#r1---the-rate-limit-could-be-bypassed-with-a-forged-header).
+**Lesson:** when the host can change how a security control behaves, test the
+control with the setting on, off and absent. `ForwardedHeadersTests` does.
+
+## 37. The alerts page and the package audits disagreed
+
+**Symptom:** a clean build failed on a high-severity NuGet advisory that
+GitHub's alerts did not show. On the web side, `npm audit` reported `ws` and
+`semver` in addition to the packages Dependabot had flagged.
+
+**Fix:** patched versions in both trees - see
+[R2 and R3](SECURITY-POSTURE.md#r2---a-vulnerable-nuget-package-ghsa-jhxf-6qff-p2jg).
+**Lesson:** "no open alerts" is one source's answer, not proof. Run the package
+managers' own audits as well, and leave them able to fail the build.
