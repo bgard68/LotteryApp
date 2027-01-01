@@ -32,6 +32,10 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # Unique per attempt, not just per commit: a re-run deploys the same commit
+      # again, and the smoke test still has to tell the two processes apart.
+      BUILD_ID: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     permissions:
       contents: read
       # OIDC federation - GitHub proves its identity per run. This token can
@@ -59,7 +63,7 @@ jobs:
       # PDBs are deliberately kept: on a free tier with no APM, readable
       # production stack traces are worth a few hundred KB.
       - name: Publish
-        run: dotnet publish src/Lottery.Api -c Release -r linux-x64 --self-contained false -o publish
+        run: dotnet publish src/Lottery.Api -c Release -r linux-x64 --self-contained false -o publish -p:DeploymentBuildId="$BUILD_ID"
 
       - name: Azure login (OIDC)
         uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3
@@ -82,8 +86,8 @@ jobs:
           # Passed as an environment variable rather than an argument, so the key
           # never appears in a command line. With it the test asserts both that
           # the refresh endpoint accepts the key and that it rejects a caller
-          # without one; the script waits for /healthz before asserting, because
-          # a post-deploy run races App Service recycling the app.
+          # without one; the script waits until this run's build is the one
+          # answering, because App Service keeps the old process serving meanwhile.
           REFRESH_KEY: ${{ secrets.REFRESH_KEY }}
           # Through env rather than ${{ }} in the run line: an expression is
           # substituted textually before the shell parses it, so the value is
@@ -91,4 +95,4 @@ jobs:
           # this is consistency with the rest of the repo rather than a fix for
           # a reachable injection.
           API_BASE_URL: ${{ vars.API_BASE_URL }}
-        run: ./scripts/smoke-test.ps1 -BaseUrl $env:API_BASE_URL
+        run: ./scripts/smoke-test.ps1 -BaseUrl $env:API_BASE_URL -ExpectedBuild $env:BUILD_ID -ReadyTimeoutSec 300

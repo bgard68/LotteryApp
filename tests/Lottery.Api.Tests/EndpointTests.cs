@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Reflection;
 using System.Text.Json;
 using Lottery.Application.UseCases;
 
@@ -66,6 +67,19 @@ public sealed class EndpointTests : IClassFixture<LotteryApiFactory>
         var body = await _client.GetFromJsonAsync<JsonElement>("/");
 
         Assert.Equal(JsonValueKind.Null, body.GetProperty("docs").ValueKind);
+    }
+
+    [Fact]
+    public async Task Root_ReportsTheBuildId_TheApiWasCompiledWith()
+    {
+        // The deploy gate waits for this value. An ordinary build has none, and says null.
+        var compiledWith = typeof(Program).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(a => a.Key == "DeploymentBuildId")?.Value;
+
+        var body = await _client.GetFromJsonAsync<JsonElement>("/");
+
+        Assert.Equal(compiledWith, body.GetProperty("build").GetString());
     }
 
     [Fact]

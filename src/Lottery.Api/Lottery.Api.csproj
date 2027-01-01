@@ -5,6 +5,11 @@
          without it `dotnet user-secrets set` cannot run at all. -->
     <UserSecretsId>523020fd-f9ff-4a74-b60e-73324a072c44</UserSecretsId>
   </PropertyGroup>
+  <!-- Set by the deploy workflow (-p:DeploymentBuildId=...) and reported by GET /,
+       so the post-deploy smoke test can tell the new build from the old one. -->
+  <ItemGroup Condition="'$(DeploymentBuildId)' != ''">
+    <AssemblyMetadata Include="DeploymentBuildId" Value="$(DeploymentBuildId)" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Lottery.Infrastructure\Lottery.Infrastructure.csproj" />
   </ItemGroup>
