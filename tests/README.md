@@ -1,6 +1,6 @@
 ﻿# Tests
 
-420 tests across four projects, one per layer. Run with `dotnet test`.
+435 tests across four projects, one per layer. Run with `dotnet test`.
 
 The PowerShell smoke test in [scripts](../scripts/README.md) adds **32 checks**
 against a real running API - every endpoint, the error conditions, the refresh
@@ -156,6 +156,11 @@ and no clock:
   platform-appended rightmost entry), and distinct real clients keep
   independent budgets. Bursts are pigeonhole-sized so a fixed-window boundary
   can never make them flaky.
+- **`ForwardedHeadersTests`** - the same tiny-permit host with the framework's
+  `ForwardedHeaders_Enabled` switch absent, off and on: caller-written entries
+  never buy a fresh budget, the platform-appended entry still identifies the
+  caller, and the forwarded scheme is still honored (seen through HSTS). Also
+  pins IPv6 partitioning by /64, with IPv4-mapped addresses counted as IPv4.
 - **`CorsPolicyTests`** - config-driven CORS in both directions: a configured
   origin is echoed back, an unconfigured one gets no allow header.
 - **`ArchitectureTests`** - the onion as executable rules (NetArchTest).
