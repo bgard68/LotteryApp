@@ -1008,3 +1008,18 @@ GitHub's alerts did not show. On the web side, `npm audit` reported `ws` and
 [R2 and R3](SECURITY-POSTURE.md#r2---a-vulnerable-nuget-package-ghsa-jhxf-6qff-p2jg).
 **Lesson:** "no open alerts" is one source's answer, not proof. Run the package
 managers' own audits as well, and leave them able to fail the build.
+
+## 38. CI passed and the web deployment failed on the same lock file
+
+**Symptom:** the web deployment after #223 stopped at `npm ci` with `Missing:
+chokidar@6.0.1 from lock file`. Every check on the pull request had passed. The
+live site kept its previous version.
+
+**Cause:** `ci-frontend.yml` installs npm 12, but `deploy-web.yml` used the
+npm 10 that comes with Node 22, and npm 10 rejects this lock file. The lock file
+from before #223 fails the same way, so that change did not cause it.
+
+**Fix:** `deploy-web.yml` installs the same npm version as CI (#224), and the
+deployment then succeeded.
+**Lesson:** a deployment that builds must use the same tool versions as CI.
+Change the npm version in both workflows together.
