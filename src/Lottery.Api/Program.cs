@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Lottery.Api;
@@ -29,9 +31,18 @@ builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 // ForwardLimit = 1 takes the RIGHTMOST X-Forwarded-For entry, which is the one
 // the front end appends. A client that sends its own X-Forwarded-For only adds
 // entries to the left of it, so the header cannot be forged to dodge the
-// limit. KnownIPNetworks/KnownProxies are cleared because the front end's
-// address is neither stable nor knowable. (KnownNetworks is obsolete in
-// .NET 10 - KnownIPNetworks is the replacement.)
+// limit - provided the middleware runs exactly ONCE. Each pass consumes one
+// entry, so a second pass would take the next one: text the caller wrote.
+// KnownIPNetworks/KnownProxies are cleared because the front end's address is
+// neither stable nor knowable. (KnownNetworks is obsolete in .NET 10 -
+// KnownIPNetworks is the replacement.)
+//
+// With ASPNETCORE_FORWARDEDHEADERS_ENABLED=true on the host, the framework
+// already puts its own pass at the front of the pipeline, using these same
+// options, and the app must not add another. Same key, same comparison and the
+// same moment as the framework's own check, so the two cannot disagree.
+var hostAddsForwardedHeaders = string.Equals(
+    "true", builder.Configuration["ForwardedHeaders_Enabled"], StringComparison.OrdinalIgnoreCase);
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
@@ -49,7 +60,7 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
         RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            ClientPartitionKey(context.Connection.RemoteIpAddress),
             _ => new FixedWindowRateLimiterOptions { PermitLimit = permitPerMinute, Window = TimeSpan.FromMinutes(1) }));
 });
 
@@ -102,8 +113,10 @@ catch (Exception ex)
 }
 
 // First in the pipeline, and before the rate limiter in particular: it is what
-// turns Connection.RemoteIpAddress into the real caller.
-app.UseForwardedHeaders();
+// turns Connection.RemoteIpAddress into the real caller. Skipped when the host
+// switch has already added it, because a second pass would trust the caller.
+if (!hostAddsForwardedHeaders)
+    app.UseForwardedHeaders();
 
 // Security headers on every response, including error responses - which is why
 // this sits before everything that can short-circuit (CORS preflight, the rate
@@ -150,5 +163,20 @@ app.MapHealthChecks("/healthz");
 app.MapLotteryEndpoints();
 
 app.Run();
+
+// IPv6 callers are counted by /64, the block one subscriber normally holds:
+// counted by address, a single machine could use a fresh one per request.
+// IPv4-mapped addresses (::ffff:a.b.c.d) are IPv4 and are unwrapped first -
+// they all share one /64.
+static string ClientPartitionKey(IPAddress? address)
+{
+    if (address is null)
+        return "unknown";
+    if (address.IsIPv4MappedToIPv6)
+        address = address.MapToIPv4();
+    return address.AddressFamily == AddressFamily.InterNetworkV6
+        ? Convert.ToHexString(address.GetAddressBytes(), 0, 8)
+        : address.ToString();
+}
 
 public partial class Program;

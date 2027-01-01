@@ -81,7 +81,10 @@ graph LR
 Order matters. `UseForwardedHeaders` runs **first** because the rate limiter
 partitions on `Connection.RemoteIpAddress`; behind App Service that address is
 the platform front end, so without this every caller in the world shares one
-partition - see [F9 in the security posture](SECURITY-POSTURE.md).
+partition - see [F9 in the security posture](SECURITY-POSTURE.md). It must also
+run exactly **once**: when `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` makes the
+framework add it, the app does not add it again. IPv6 callers share a partition
+per /64.
 
 ## A request, end to end
 

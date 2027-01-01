@@ -42,6 +42,11 @@ jobs:
           cache: npm
           cache-dependency-path: lottery-web/package-lock.json
 
+      # Same version as ci-frontend.yml. The npm 10 that comes with Node 22
+      # rejects a lock file written by npm 12, so CI passed and the deploy failed.
+      - name: Install npm 12
+        run: npm install --global npm@12.0.2
+
       - name: Install, test, build
         working-directory: lottery-web
         run: |

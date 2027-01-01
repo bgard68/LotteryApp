@@ -13,9 +13,10 @@
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
-    <!-- Security lift, not a direct dependency of this code: see Directory.Packages.props. The
-         reference has to exist for the version to win over the transitive one, and this is the
-         project that roots the chain, so it covers Api and the test projects too. -->
+    <!-- Security lifts, not direct dependencies of this code: see Directory.Packages.props. The
+         references have to exist for the versions to win over the transitive ones, and this is the
+         project that roots the chain, so they cover Api and the test projects too. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
   </ItemGroup>
   <ItemGroup>

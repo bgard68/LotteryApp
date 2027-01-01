@@ -197,6 +197,17 @@ appends - so a client sending its own header only adds entries to the left and
 cannot forge an identity to dodge the limit. `KnownNetworks`/`KnownProxies` are
 cleared because the front end's address is neither stable nor knowable.
 
+**Follow-up: that only holds for exactly one pass.** With
+`ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` on the host, the framework adds its
+own forwarded-headers pass at the front, and the app's call made a second one.
+Each pass consumes one entry, so the second took the next one to the left -
+text the caller wrote. Varying N in `X-Forwarded-For: 9.9.9.N, 198.51.100.9`
+then never reached 429. The app now adds its pass only when the switch is not
+`true`, so the limit and the forwarded scheme work with it on, off or absent.
+IPv6 callers are counted by /64, because one subscriber normally holds a whole
+/64 and could otherwise use a fresh address per request. Pinned by
+`ForwardedHeadersTests`.
+
 ### Not fixed: secret-scanning non-provider patterns and validity checks
 
 Both were requested via the API and both silently stayed `disabled` - they are
@@ -503,6 +514,100 @@ with or without a CSP.
 
 Frontend lesson 16 is the narrative version, on the `frontend` branch.
 
+
+## Application security review (2026-12-31)
+
+**Who checked, and how.** AI review agents working separately, plus the lead
+reviewer's own attack run:
+
+| Reviewer | Method |
+|---|---|
+| Red team / application security | Source review |
+| QA/QC | Source review of the input tests |
+| DevSecOps | Hosting, alerts, packages and source review |
+| Rules reviewer | The finished change |
+| Lead reviewer | Attack run against the running API |
+
+Everything ran locally, on a developer PC in Release - not on Azure, and with
+no traffic to the live site. The app has no user sign-in, so sign-in attacks do
+not apply. Findings R1-R3.
+
+### R1 - The rate limit could be bypassed with a forged header
+
+The bug and the fix are the follow-up under
+[F9](#f9---the-rate-limiter-was-partitioning-on-the-wrong-ip-address); this is
+the evidence.
+
+**Attack:** the same real address last in `X-Forwarded-For`, and a different
+made-up entry to its left on every request.
+
+**Identified by:** suspecting a second pass from the source, then reproducing
+it. Six requests against a permit of 2, with the host switch set as a real
+environment variable:
+
+| `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | Before the fix | After |
+|---|---|---|
+| `true` | all six 200 | 200, 200, then 429 |
+| `false` or absent | 200, 200, then 429 | the same |
+
+After the fix, the lead reviewer's run at the normal limit of 120 refused the
+excess with the switch on and off.
+
+**Proof:** `ForwardedHeadersTests`, through the real pipeline:
+
+- `CallerWrittenEntries_NeverBuyAFreshBudget` and
+  `PlatformAppendedEntry_IsTheOneThatIdentifiesTheCaller` fail with the switch
+  on when the second pass is put back.
+- `ForwardedScheme_IsStillHonored` fails when the forwarded scheme is ignored.
+- `IPv6Addresses_InOneSlash64_ShareABudget`,
+  `IPv6Addresses_InDifferentSlash64s_GetIndependentBudgets` and
+  `IPv4MappedAddresses_AreCountedAsIPv4_NotAsOneSlash64` each fail when the
+  address grouping is broken.
+
+**Prevention:** keep those tests, and test any setting the host can change in
+every state - see
+[lesson 36](LESSONS-LEARNED.md#36-a-host-setting-doubled-the-middleware-and-reopened-the-rate-limit).
+
+### R2 - A vulnerable NuGet package (GHSA-jhxf-6qff-p2jg)
+
+`Microsoft.Bcl.Cryptography` 10.0.15, a high-severity denial of service, came
+in through `Microsoft.Data.SqlClient` 8.0.0. No attack was attempted.
+
+**Identified by:** a clean build failing with NU1903 on the repo's own NuGet
+audit. GitHub's alerts did not show it. The audit did its job and was never
+switched off.
+
+**Fix:** lifted to the patched 10.0.16 in `Directory.Packages.props`, with a
+reference in `Lottery.Infrastructure`, and the lock files regenerated.
+
+**Proof:** the audited build passes, and
+`dotnet list package --vulnerable --include-transitive` reports none.
+
+**Prevention:** keep `NuGetAudit` on, covering transitive packages, and do not
+treat an empty alerts page as a clean result.
+
+### R3 - Vulnerable web packages (development only)
+
+Four open Dependabot alerts - `domutils` (3) and `css-what` (1) - plus `ws` and
+`semver`, which only `npm audit` reported. All are marked development-only in
+the lock file. No attack was attempted.
+
+**Fix:** the lock file was updated to patched versions.
+
+**Proof:** `npm audit` reports 0; 108 web tests, the build, the dependency rules
+and the security-header check pass. In two of the runs with the updated
+packages the test browser did not shut down within 30 seconds after all tests
+had passed. Other runs exited normally; the cause is not established. An earlier run, from a folder with `#` in its path and before the lock file was final, ran no tests.
+
+**Prevention:** `ci-frontend.yml` already fails on `npm audit` at moderate or
+above. Check both sources, because neither list alone was complete.
+
+### What remains
+
+- **Whether the live host turns the switch on was not confirmed.** It is not
+  among the app settings, but the host image may set it itself. The fix holds
+  either way once deployed.
+- **CodeQL had not run on the change** when this was written.
 
 ## Dependency update policy
 
