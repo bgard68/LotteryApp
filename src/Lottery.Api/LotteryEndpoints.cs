@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using Lottery.Application.UseCases;
@@ -10,6 +11,13 @@ public static class LotteryEndpoints
 {
     public static void MapLotteryEndpoints(this WebApplication app)
     {
+        // Which deployment built this process; null outside the deploy workflow.
+        // Read here, at startup, and not on first request: during a deployment the
+        // files of a running process are replaced, and it must keep its own id.
+        var buildId = typeof(LotteryEndpoints).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(a => a.Key == "DeploymentBuildId")?.Value;
+
         // Root index: hitting the API's base URL in a browser should explain
         // what lives here rather than returning a bare 404.
         // GET *and* HEAD: the keep-warm monitor and platform probes default to HEAD, and a
@@ -17,6 +25,7 @@ public static class LotteryEndpoints
         app.MapMethods("/", new[] { "GET", "HEAD" }, (IWebHostEnvironment env) => Results.Ok(new
         {
             name = "LotteryApp API",
+            build = buildId,
             games = Enum.GetValues<Game>().Select(g => g.ToString().ToLowerInvariant()),
             docs = env.IsDevelopment() ? "/scalar" : null,
             openApi = "/openapi/v1.json",

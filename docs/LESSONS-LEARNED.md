@@ -1023,3 +1023,21 @@ from before #223 fails the same way, so that change did not cause it.
 deployment then succeeded.
 **Lesson:** a deployment that builds must use the same tool versions as CI.
 Change the npm version in both workflows together.
+
+## 39. The deploy gate tested the version being replaced
+
+**Symptom:** the first API deployment after #226 failed the smoke test:
+`/internal/refresh` answered 500 twice, while 31 checks passed. A re-run of the
+same commit passed.
+
+**Cause:** App Service keeps the previous process serving until the new one has
+warmed up. The log shows `BadImageFormatException` at 05:52:46 and the new
+container listening only at 05:53:01, so the old process was running over files
+that had already been replaced. The re-run also finished its checks before its own
+container started. Waiting for `/healthz` did not help, because the old process is
+healthy too. The package update in #226 was not involved.
+
+**Fix:** every deployment compiles in its own build id, `GET /` reports it, and the
+smoke test waits for that id. If it never appears, the deployment fails.
+**Lesson:** a deploy gate must first prove which version it is talking to. Without
+that it can fail a good deployment and, worse, pass a bad one.

@@ -24,6 +24,10 @@ endpoint, both games, happy paths **and error conditions**:
 .\scripts\smoke-test.ps1 -BaseUrl https://<app>.azurewebsites.net
 ```
 
+After a deployment, add `-ExpectedBuild <id>`: the script then waits until `GET /`
+reports that build and fails if it never does. The deploy workflow passes it, so
+the gate tests the new process and not the one being replaced.
+
 Exit code 0 = all green; non-zero = failure (with per-check output), which is
 what makes it usable as the **post-deploy gate** in the Phase 4 deployment
 workflow - deploy, smoke-test the live URL, and a red check fails the run.

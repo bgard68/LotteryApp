@@ -17,7 +17,11 @@ param(
 
     # Seconds to wait for the host to answer /healthz before asserting anything.
     # A post-deploy run races App Service recycling the app.
-    [int]$ReadyTimeoutSec = 120
+    [int]$ReadyTimeoutSec = 120,
+
+    # The build id that must be answering before anything is asserted, as reported
+    # by GET /. The deploy workflow sets it. Omit it for a local or manual run.
+    [string]$ExpectedBuild = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -75,12 +79,27 @@ Write-Host "Smoke-testing $BaseUrl"
 # A post-deploy run starts while App Service is still recycling the app, which
 # answers 500 until it is up. Without this wait the gate reports a broken deploy
 # for an app that is merely still starting - so poll first, then assert.
+#
+# A healthy answer is not enough after a deploy: App Service keeps the previous
+# process serving, over files already replaced, until the new one has warmed up.
+# So with -ExpectedBuild, ready also means that the new build is the one answering.
+function Test-ExpectedBuild {
+    if (-not $ExpectedBuild) { return $true }
+    $root = Invoke-Api -Path "/"
+    return $root.Status -eq 200 -and "$($root.Body)".Contains("""build"":""$ExpectedBuild""")
+}
+
 $deadline = (Get-Date).AddSeconds($ReadyTimeoutSec)
 do {
-    $ready = (Invoke-Api -Path "/healthz").Status -eq 200
+    $ready = (Invoke-Api -Path "/healthz").Status -eq 200 -and (Test-ExpectedBuild)
     if (-not $ready) { Start-Sleep -Seconds 3 }
 } while (-not $ready -and (Get-Date) -lt $deadline)
 
+if (-not $ready -and $ExpectedBuild) {
+    # Asserting anyway would test the previous build and could pass.
+    Write-Host "SMOKE TEST FAILED: build $ExpectedBuild was not healthy and serving within $ReadyTimeoutSec seconds." -ForegroundColor Red
+    exit 1
+}
 if (-not $ready) {
     Write-Host "Host did not become ready within $ReadyTimeoutSec seconds - asserting anyway." -ForegroundColor Yellow
 }
